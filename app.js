@@ -1,22 +1,75 @@
-// ---- Setup ----
+// ---- Config check ----
 
-const STORAGE_KEY = 'todos_local';
-const configured  = SUPABASE_URL && SUPABASE_ANON_KEY;
-
-const db = configured
-  ? window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY)
-  : null;
+const configured = !!(TURSO_URL && TURSO_AUTH_TOKEN);
 
 let todos         = [];
 let currentFilter = 'all';
 
-const form           = document.getElementById('todo-form');
-const input          = document.getElementById('todo-input');
-const list           = document.getElementById('todo-list');
-const itemsLeft      = document.getElementById('items-left');
-const clearBtn       = document.getElementById('clear-completed');
-const syncIndicator  = document.getElementById('sync-indicator');
-const setupBanner    = document.getElementById('setup-banner');
+const form          = document.getElementById('todo-form');
+const input         = document.getElementById('todo-input');
+const list          = document.getElementById('todo-list');
+const itemsLeft     = document.getElementById('items-left');
+const clearBtn      = document.getElementById('clear-completed');
+const syncIndicator = document.getElementById('sync-indicator');
+const setupBanner   = document.getElementById('setup-banner');
+
+// ---- Turso HTTP client ----
+
+async function sql(query, args = []) {
+  const response = await fetch(`${TURSO_URL}/v2/pipeline`, {
+    method: 'POST',
+    headers: {
+      'Authorization': `Bearer ${TURSO_AUTH_TOKEN}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      requests: [
+        { type: 'execute', stmt: { sql: query, args } },
+        { type: 'close' },
+      ],
+    }),
+  });
+
+  if (!response.ok) {
+    const text = await response.text();
+    throw new Error(`Turso error ${response.status}: ${text}`);
+  }
+
+  const { results } = await response.json();
+  const result = results[0];
+
+  if (result.type === 'error') throw new Error(result.error.message);
+
+  return result.response.result;
+}
+
+// Convert a Turso result set into an array of plain objects.
+function toRows(result) {
+  const cols = result.cols.map(c => c.name);
+  return result.rows.map(row =>
+    Object.fromEntries(cols.map((col, i) => [col, row[i].value]))
+  );
+}
+
+// Wrap a value for Turso parameterized queries.
+function val(v) {
+  if (v === null || v === undefined) return { type: 'null' };
+  if (typeof v === 'number')         return { type: 'integer', value: String(v) };
+  return                                    { type: 'text',    value: String(v) };
+}
+
+// ---- Local-storage fallback ----
+
+const STORAGE_KEY = 'todos_local';
+
+function loadLocal() {
+  try { return JSON.parse(localStorage.getItem(STORAGE_KEY)) || []; }
+  catch { return []; }
+}
+
+function saveLocal() {
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(todos));
+}
 
 // ---- Boot ----
 
@@ -32,63 +85,44 @@ async function init() {
   syncIndicator.title = 'Connecting…';
   syncIndicator.classList.add('syncing');
 
-  const { data, error } = await db
-    .from('todos')
-    .select('*')
-    .order('created_at', { ascending: true });
+  try {
+    // Auto-create table if it doesn't exist yet
+    await sql(`
+      CREATE TABLE IF NOT EXISTS todos (
+        id         INTEGER PRIMARY KEY AUTOINCREMENT,
+        text       TEXT    NOT NULL,
+        completed  INTEGER NOT NULL DEFAULT 0,
+        created_at TEXT    NOT NULL DEFAULT (datetime('now'))
+      )
+    `);
 
-  if (error) {
-    console.error('Supabase fetch error:', error.message);
+    await fetchTodos();
+    syncIndicator.title = 'Synced across devices';
+    syncIndicator.classList.remove('syncing');
+  } catch (err) {
+    console.error('DB init failed:', err.message);
     setupBanner.textContent = 'Could not reach database — showing local data.';
     setupBanner.classList.remove('hidden');
+    syncIndicator.classList.add('hidden');
     todos = loadLocal();
     render();
-    return;
   }
+}
 
-  todos = data;
+async function fetchTodos() {
+  const result = await sql('SELECT * FROM todos ORDER BY created_at ASC');
+  todos = toRows(result).map(row => ({
+    ...row,
+    id:        Number(row.id),
+    completed: row.completed === '1' || row.completed === 1,
+  }));
   render();
-  subscribeToChanges();
-  syncIndicator.title = 'Synced across devices';
-  syncIndicator.classList.remove('syncing');
 }
 
-// ---- Real-time subscription ----
-
-function subscribeToChanges() {
-  db.channel('todos-changes')
-    .on(
-      'postgres_changes',
-      { event: '*', schema: 'public', table: 'todos' },
-      payload => {
-        if (payload.eventType === 'INSERT') {
-          // Avoid duplicates from our own optimistic insert
-          if (!todos.find(t => t.id === payload.new.id)) {
-            todos.push(payload.new);
-            todos.sort((a, b) => new Date(a.created_at) - new Date(b.created_at));
-          }
-        } else if (payload.eventType === 'UPDATE') {
-          const idx = todos.findIndex(t => t.id === payload.new.id);
-          if (idx !== -1) todos[idx] = payload.new;
-        } else if (payload.eventType === 'DELETE') {
-          todos = todos.filter(t => t.id !== payload.old.id);
-        }
-        render();
-      }
-    )
-    .subscribe();
-}
-
-// ---- Local-storage fallback ----
-
-function loadLocal() {
-  try { return JSON.parse(localStorage.getItem(STORAGE_KEY)) || []; }
-  catch { return []; }
-}
-
-function saveLocal() {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(todos));
-}
+// Re-sync when the tab becomes visible (e.g. switching devices)
+document.addEventListener('visibilitychange', () => {
+  if (configured && document.visibilityState === 'visible') fetchTodos();
+});
 
 // ---- CRUD ----
 
@@ -100,14 +134,12 @@ async function addTodo(text) {
     return;
   }
 
-  const { data, error } = await db
-    .from('todos')
-    .insert({ text, completed: false })
-    .select()
-    .single();
-
-  if (error) { console.error(error.message); return; }
-  todos.push(data);
+  const result = await sql(
+    'INSERT INTO todos (text) VALUES (?) RETURNING *',
+    [val(text)]
+  );
+  const row = toRows(result)[0];
+  todos.push({ ...row, id: Number(row.id), completed: false });
   render();
 }
 
@@ -128,16 +160,15 @@ async function toggleTodo(id) {
   todo.completed = newVal;
   render();
 
-  const { error } = await db
-    .from('todos')
-    .update({ completed: newVal })
-    .eq('id', id);
-
-  if (error) {
-    // Roll back
-    todo.completed = !newVal;
+  try {
+    await sql(
+      'UPDATE todos SET completed = ? WHERE id = ?',
+      [val(newVal ? 1 : 0), val(id)]
+    );
+  } catch (err) {
+    todo.completed = !newVal; // roll back
     render();
-    console.error(error.message);
+    console.error(err.message);
   }
 }
 
@@ -149,22 +180,24 @@ async function deleteTodo(id) {
     return;
   }
 
-  // Optimistic remove
   const removed = todos.find(t => t.id === id);
-  todos = todos.filter(t => t.id !== id);
+  todos = todos.filter(t => t.id !== id); // optimistic
   render();
 
-  const { error } = await db.from('todos').delete().eq('id', id);
-  if (error) {
-    // Roll back
-    todos.push(removed);
-    todos.sort((a, b) => new Date(a.created_at) - new Date(b.created_at));
+  try {
+    await sql('DELETE FROM todos WHERE id = ?', [val(id)]);
+  } catch (err) {
+    todos.push(removed); // roll back
+    todos.sort((a, b) => a.created_at.localeCompare(b.created_at));
     render();
-    console.error(error.message);
+    console.error(err.message);
   }
 }
 
 async function clearCompleted() {
+  const completedIds = todos.filter(t => t.completed).map(t => t.id);
+  if (!completedIds.length) return;
+
   if (!configured) {
     todos = todos.filter(t => !t.completed);
     saveLocal();
@@ -172,19 +205,21 @@ async function clearCompleted() {
     return;
   }
 
-  const ids = todos.filter(t => t.completed).map(t => t.id);
-  if (!ids.length) return;
-
-  // Optimistic
-  todos = todos.filter(t => !t.completed);
+  const removed = todos.filter(t => t.completed);
+  todos = todos.filter(t => !t.completed); // optimistic
   render();
 
-  const { error } = await db.from('todos').delete().in('id', ids);
-  if (error) {
-    // Reload on failure
-    const { data } = await db.from('todos').select('*').order('created_at');
-    if (data) { todos = data; render(); }
-    console.error(error.message);
+  try {
+    const placeholders = completedIds.map(() => '?').join(', ');
+    await sql(
+      `DELETE FROM todos WHERE id IN (${placeholders})`,
+      completedIds.map(val)
+    );
+  } catch (err) {
+    todos = [...todos, ...removed]; // roll back
+    todos.sort((a, b) => a.created_at.localeCompare(b.created_at));
+    render();
+    console.error(err.message);
   }
 }
 

@@ -7,12 +7,12 @@
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
-  <!-- Setup banner (hidden once Supabase is configured) -->
+  <!-- Setup banner (shown when Turso is not configured) -->
   <div id="setup-banner" class="setup-banner hidden">
     <strong>Offline mode</strong> — todos are saved locally only.
-    To sync across devices, add your Supabase credentials to
+    To sync across devices, add your Turso credentials to
     <code>config.js</code> and redeploy.
-    <a href="https://app.supabase.com" target="_blank" rel="noopener">Get started free</a>
+    <a href="https://app.turso.tech" target="_blank" rel="noopener">Get started free</a>
   </div>
 
   <div class="container">
@@ -46,8 +46,6 @@
     </div>
   </div>
 
-  <!-- Supabase JS client -->
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
   <script src="config.js"></script>
   <script src="app.js"></script>
 </body>

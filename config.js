@@ -1,33 +1,26 @@
 // ================================================================
-//  Supabase configuration — fill in your project credentials
-//  Dashboard: https://app.supabase.com → Settings → API
+//  Turso (cloud SQLite) configuration
+//  Dashboard: https://app.turso.tech
 // ================================================================
 //
 // SETUP (one-time, ~2 minutes):
 //
-// 1. Create a free project at https://app.supabase.com
+// 1. Sign up free at https://app.turso.tech
 //
-// 2. Open the SQL Editor and run:
+// 2. Install the Turso CLI and create a database:
+//      turso db create my-todos
 //
-//    create table todos (
-//      id         bigint generated always as identity primary key,
-//      text       text        not null,
-//      completed  boolean     not null default false,
-//      created_at timestamptz not null default now()
-//    );
+// 3. Get your database URL:
+//      turso db show my-todos --url
 //
-//    alter table todos enable row level security;
+// 4. Create an auth token:
+//      turso db tokens create my-todos
 //
-//    create policy "public access"
-//      on todos for all
-//      using (true)
-//      with check (true);
+// 5. Paste both values below, then redeploy.
 //
-//    alter publication supabase_realtime add table todos;
-//
-// 3. Paste your credentials below, then redeploy.
+//    The app will auto-create the todos table on first load.
 //
 // ================================================================
 
-const SUPABASE_URL      = '';  // e.g. https://abcdefgh.supabase.co
-const SUPABASE_ANON_KEY = '';  // eyJhbGci...
+const TURSO_URL        = '';  // https://my-todos-<org>.turso.io
+const TURSO_AUTH_TOKEN = '';  // eyJhbGci...
