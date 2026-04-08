@@ -1,3 +1,59 @@
+/* Setup banner */
+.setup-banner {
+  background: #fef9c3;
+  border-bottom: 1px solid #fde047;
+  color: #713f12;
+  font-size: 0.85rem;
+  padding: 0.6rem 1rem;
+  text-align: center;
+}
+
+.setup-banner a {
+  color: #4f46e5;
+  margin-left: 0.4rem;
+  font-weight: 600;
+}
+
+.setup-banner code {
+  background: #fef08a;
+  padding: 0 0.3rem;
+  border-radius: 3px;
+}
+
+.hidden {
+  display: none !important;
+}
+
+/* Sync indicator */
+.title-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  margin-bottom: 1.5rem;
+}
+
+.title-row h1 {
+  margin-bottom: 0;
+}
+
+.sync-indicator {
+  font-size: 1.1rem;
+  color: #4f46e5;
+  cursor: default;
+  user-select: none;
+}
+
+.sync-indicator.syncing {
+  animation: pulse 1.2s ease-in-out infinite;
+  color: #94a3b8;
+}
+
+@keyframes pulse {
+  0%, 100% { opacity: 1; }
+  50%       { opacity: 0.3; }
+}
+
 *, *::before, *::after {
   box-sizing: border-box;
   margin: 0;
@@ -26,7 +82,6 @@ body {
 
 h1 {
   font-size: 1.8rem;
-  margin-bottom: 1.5rem;
   text-align: center;
   color: #4f46e5;
 }

@@ -7,8 +7,19 @@
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
+  <!-- Setup banner (hidden once Supabase is configured) -->
+  <div id="setup-banner" class="setup-banner hidden">
+    <strong>Offline mode</strong> — todos are saved locally only.
+    To sync across devices, add your Supabase credentials to
+    <code>config.js</code> and redeploy.
+    <a href="https://app.supabase.com" target="_blank" rel="noopener">Get started free</a>
+  </div>
+
   <div class="container">
-    <h1>Todo App</h1>
+    <div class="title-row">
+      <h1>Todo App</h1>
+      <span id="sync-indicator" class="sync-indicator" title="Synced across devices">&#x2601;</span>
+    </div>
 
     <form id="todo-form">
       <input
@@ -35,6 +46,9 @@
     </div>
   </div>
 
+  <!-- Supabase JS client -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
+  <script src="config.js"></script>
   <script src="app.js"></script>
 </body>
 </html>
